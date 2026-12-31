@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - run: node --test
       - run: |
-          pipx run --spec "$(grep -oE 'playwright==[0-9.]+' check.py)" playwright install --with-deps --only-shell chromium
+          pipx run --spec "$(grep -m1 -oE 'playwright==[0-9.]+' check.py)" playwright install --with-deps --only-shell chromium
           pipx run check.py
       # 只放網頁需要的檔案
       - run: mkdir _site && cp index.html core.js player.js styles.js wall.js app.js music.js LICENSE _site/
