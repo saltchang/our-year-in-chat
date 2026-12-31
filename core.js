@@ -2,29 +2,49 @@
 "use strict";
 
 /* ---------- 解析 LINE 匯出檔 ---------- */
-const DATE = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})\s*[（(]?(?:星期|週)?([日一二三四五六])[）)]?\s*$/;
-const MSG = /^(?:(上午|下午)\s*)?([01]?\d|2[0-3]):([0-5]\d)\t([^\t]*)\t(.*)$/;
+// 日期與時間的寫法會隨手機的語言和地區改變，例如「2026/12/29（週二）」、「二, 12/29/2026」、「Tue, 29/12/2026」、「29/12/2026（週二）」
+const WEEK = "(?:星期|週|周|禮拜)?[日一二三四五六天]|[日月火水木金土]曜日?|[月火水木金土]|(?:sun|mon|tue|wed|thu|fri|sat)[a-z]{0,6}";
+const DATE = new RegExp(`^(?:[（(]?(${WEEK})[）)]?[.,，]*\\s*)?(?:(民國\\s*\\d{2,3}|\\d{4})\\s*年\\s*(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*日|(民國\\s*\\d{2,3}|\\d{4}|\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{1,2}))[,，]?\\s*(?:[（(]?(${WEEK})[）)]?)?\\s*$`, "i");
+const weekday = w => /^[a-z]/i.test(w) ? "sunmontuewedthufrisat".indexOf(w.slice(0, 3).toLowerCase()) / 3 : Math.max(..."日一二三四五六 日月火水木金土 天".split(" ").map(x => x.indexOf(w.replace(/曜日?|星期|週|周|禮拜/, ""))));
+// 傳回 [月/日的讀法, 日/月的讀法]。年份在前時只有一種。日期存在、星期也相符才算
+function readDates(line) {
+  const x = line.length < 40 && DATE.exec(line), w = x && (x[1] || x[8]);
+  if (!w) return [];
+  const [a, b, c] = x[2] ? x.slice(2, 5) : x.slice(5, 8), year = a.startsWith("民國") ? +a.slice(2) + 1911 : a.length === 4 ? +a : 0;
+  const day = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCDate() === +d && t.getUTCDay() === weekday(w) && `${y}-${m.padStart(2, 0)}-${d.padStart(2, 0)}`; };
+  if (year) { const one = c.length < 3 && day(year, b, c); return [one, one]; }
+  return c.length === 4 ? [day(c, a, b), day(c, b, a)] : [];
+}
+const HALF = "上午|下午|凌晨|清晨|早上|中午|晚上|半夜|午前|午後|[ap]\\.?m\\.?";
+// 只有兩欄的是系統訊息，例如「20:55〔Tab〕某人已加入」
+const MSG = new RegExp(`^(${HALF})?\\s*([01]?\\d|2[0-3]):([0-5]\\d)\\s*(${HALF})?\\t(?:([^\\t]*)\\t)?(.*)$`, "i");
+const hour24 = (h, half = "") => !half || half === "中午" && h === 11 ? h : h % 12 + (/下午|中午|晚上|午後|p/i.test(half) ? 12 : 0);
 const MEDIA = /^\[(貼圖|照片|影片|語音訊息|檔案)\]$/;
-const CALL = /^(?:☎\s*)?通話時間 ?(?:(\d+):)?(\d+):(\d+)$/;
+// 英文與日文介面的標記，換成中文的，後面的統計才算得到
+const MARKS = Object.entries({貼圖:"stickers?|スタンプ|贴图", 照片:"photos?|images?|写真|画像", 影片:"videos?|動画|视频", 語音訊息:"voice messages?|audio|ボイスメッセージ|语音消息", 檔案:"files?|ファイル|文件"}).map(([k, v]) => [`[${k}]`, new RegExp(`^\\[(?:${v})\\]$`, "i")]);
+const CALL = /^(?:☎\s*)?(?:通話時間|Call time) ?(?:(\d+):)?(\d+):(\d+)$/;
 // 整則以 [ ] 包住又不是媒體的，是轉帳、行程等系統卡片
-const SYSTEM = /^(?:(?:☎\s*)?(?:通話時間 ?[\d:]+|未接來電|無人接聽|您已結束通話|已取消通話)|您已張貼至記事本內。|.{0,30}已收回訊息。?|.{1,30}已(?:建立|新增|更新|刪除)(?:記事本|相簿|行程|活動).{0,30}|\[[^\[\]\n]{3,}\])$/;
+const SYSTEM = /^(?:(?:☎\s*)?(?:通話時間 ?[\d:]+|未接來電|無人接聽|您已結束通話|已取消通話|Call time ?[\d:]+)|☎\s*(?:Missed call|No answer|Call cancell?ed|Cancell?ed call|不在着信|応答なし|キャンセル)|.{1,30} unsent a message\.?|.{0,30}メッセージの送信を取り消しました。?|您已張貼至記事本內。|.{0,30}已收回訊息。?|.{1,30}已(?:建立|新增|更新|刪除)(?:記事本|相簿|行程|活動).{0,30}|\[[^\[\]\n]{3,}\])$/;
 
 function parse(raw) {
   const msgs = [];
   let day = "";
   const lines = raw.replace(/^\uFEFF/, "").replace(/[\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2069]|\u200D(?!\p{Extended_Pictographic})/gu, "").split(/\r?\n/);
+  // 月和日的順序看整份檔案：星期相符的日期比較多的，就是正確的順序
+  const dates = lines.map(readDates), fits = n => dates.filter(d => d[n]).length, order = fits(1) > fits(0) ? 1 : 0;
   for (const [i, line] of lines.entries()) {
-    const d = DATE.exec(line), m = day && MSG.exec(line), t = d && new Date(Date.UTC(d[1], d[2] - 1, d[3]));
-    // 訊息裡也可能有單獨一行日期。真正的日期列前面是空行，後面接著訊息，而且日期存在、星期相符
-    const next = d && t.getUTCDate() === +d[3] && "日一二三四五六"[t.getUTCDay()] === d[4] && (!day || !lines[i - 1]) && MSG.test(lines[i + 1] ?? "") && `${d[1]}-${d[2].padStart(2, 0)}-${d[3].padStart(2, 0)}`;
+    // 訊息裡也可能有單獨一行日期。真正的日期列前面是空行，後面接著訊息
+    const m = day && MSG.exec(line), next = (!day || !lines[i - 1]) && MSG.test(lines[i + 1] ?? "") && dates[i][order];
     if (next && next >= day) day = next;  // 日期倒退的那一行是訊息內容，不是日期列
     else if (m) {
-      const h = m[1] ? +m[2] % 12 + (m[1] === "下午" ? 12 : 0) : +m[2];
-      msgs.push({day, time:`${String(h).padStart(2, 0)}:${m[3]}`, who:m[4], text:m[5]});
+      msgs.push({day, time:`${String(hour24(+m[2], m[1] || m[4])).padStart(2, 0)}:${m[3]}`, who:m[5] || "", text:m[6]});
     } else if (msgs.length) msgs.at(-1).text += "\n" + line;
   }
-  msgs.forEach((m, id) => {
-    m.id = id; m.text = m.text.trim();
+  msgs.forEach((m, id) => { m.id = id; m.text = m.text.trim(); m.text = MARKS.find(x => x[1].test(m.text))?.[0] || m.text; });
+  // 有些版本會把多行訊息包在雙引號裡。全部都包著才拿掉，以免動到使用者自己打的引號
+  const long = msgs.filter(m => m.text.includes("\n"));
+  if (long.every(m => /^"[^]*"$/.test(m.text))) for (const m of long) m.text = m.text.slice(1, -1).replaceAll('""', '"').trim();
+  msgs.forEach(m => {
     const media = MEDIA.exec(m.text);
     m.kind = !m.who || (!media && SYSTEM.test(m.text)) ? "system" : media ? "media" : "text";
   });

@@ -209,3 +209,29 @@ test("常用詞分頁、比例與變多的詞", () => {
   const old = "2025/1/1（三）\n" + "10:00\t甲\t今天TEA 吃飯\n".repeat(210) + "\n2026/1/1（四）\n" + "10:00\t甲\t露營露營ＴＥＡ\n".repeat(20);
   const r = C.rising([["露營", 40], ["TEA", 20]], C.parse(old), "2026"); assert.deepEqual(r.map(x => x.slice(0, 3)), [["露營", 20, 0]]);
 });
+
+test("星期在前、年份在後的日期列也看得懂，月和日的順序用星期判斷", () => {
+  const file = days => "[LINE] 與範例小安的聊天\r\n儲存日期：01/01/2027 09:00\r\n" + days.map(d => `\r\n${d}\r\n21:05\t範例小安\t晚安\r\n21:06\t範例小北\t[貼圖]\r\n`).join("");
+  const days = text => [...new Set(C.parse(text).map(m => m.day))];
+  assert.deepEqual(days(file(["五, 05/01/2026", "四, 12/31/2026"])), ["2026-05-01", "2026-12-31"]);
+  assert.deepEqual(days(file(["五, 01/05/2026", "四, 31/12/2026"])), ["2026-05-01", "2026-12-31"]);
+  assert.deepEqual(days(file(["週五, 5/1/2026"])), ["2026-05-01"]);
+  // 訊息裡的日期、星期不符的日期都不是日期列
+  const msgs = C.parse(file(["五, 05/01/2026"]) + "21:07\t範例小安\t要約哪天\r\n六, 05/02/2026\r\n21:08\t範例小北\t好\r\n\r\n一, 05/05/2026\r\n21:09\t範例小安\t嗯\r\n");
+  assert.deepEqual([...new Set(msgs.map(m => m.day))], ["2026-05-01"]);
+  assert.equal(msgs.length, 5);
+});
+
+test("不同語言與地區的日期、時間寫法，讀出來都一樣", () => {
+  const read = (date, time = "21:05") => { const m = C.parse(`[LINE] x\r\n\r\n${date}\r\n${time}\t甲\t晚安\r\n`)[0]; return m && `${m.day} ${m.time}`; };
+  for (const d of ["2026/12/29（週二）", "2026/12/29(二)", "2026.12.29 星期二", "2026年12月29日 星期二", "2026年12月29日(火)", "2026/12/29周二", "2026.12.29 火曜日", "2026.12.29 Tuesday", "2026-12-29 (Tue)", "Tue, 2026-12-29", "民國115/12/29（週二）", "二, 12/29/2026", "週二, 29/12/2026", "29/12/2026（週二）", "Tue, 12/29/2026", "Tuesday, 29/12/2026", "Tue, 29.12.2026"]) assert.equal(read(d), "2026-12-29 21:05", d);
+  for (const d of ["2026/12/29", "2026年12月27日", "2026/12/29（週三）", "Wed, 12/29/2026", "二, 13/29/2026", "二, 12/29/26", "12/29（二）"]) assert.equal(read(d), undefined, d);
+  for (const [t, want] of [["下午9:05", "21:05"], ["晚上 9:05", "21:05"], ["9:05 PM", "21:05"], ["9:05\u202FPM", "21:05"], ["9:05pm", "21:05"], ["PM 9:05", "21:05"], ["9:05 p.m.", "21:05"], ["午後9:05", "21:05"], ["上午12:05", "00:05"], ["凌晨12:05", "00:05"], ["12:05 AM", "00:05"], ["12:05 PM", "12:05"], ["中午12:05", "12:05"], ["中午11:05", "11:05"], ["中午1:05", "13:05"], ["9:05", "09:05"]]) assert.equal(read("2026/12/29（週二）", t), "2026-12-29 " + want, t);
+});
+test("英文與日文介面的標記、系統訊息與多行訊息", () => {
+  const kinds = raw => C.parse("[LINE] x\r\n\r\nTue, 12/29/2026\r\n" + raw).map(m => [m.kind, m.text]);
+  assert.deepEqual(kinds("9:01 PM\tA\t[Sticker]\r\n9:01 PM\tA\t[Photo]\r\n9:01 PM\tA\t[Voice message]\r\n9:01 PM\tA\t[スタンプ]\r\n").map(x => x.join()), ["media,[貼圖]", "media,[照片]", "media,[語音訊息]", "media,[貼圖]"]);
+  assert.deepEqual(kinds("9:01 PM\tA\t☎ Call time 3:21\r\n9:02 PM\tA\t☎ Missed call\r\n9:03 PM\tA unsent a message.\r\n9:04 PM\tB joined the chat.\r\n9:05 PM\tA\t好\r\n").map(x => x[0]), ["system", "system", "system", "system", "text"]);
+  assert.deepEqual(kinds('9:01 PM\tA\t"第一行\r\n他說""好"""\r\n9:02 PM\tA\t"單行"\r\n').map(x => x[1]), ['第一行\n他說"好"', '"單行"']);
+  assert.deepEqual(kinds('9:01 PM\tA\t"第一行\r\n第二行"\r\n9:02 PM\tA\t沒有\r\n引號\r\n').map(x => x[1]), ['"第一行\n第二行"', "沒有\n引號"]);  // 使用者自己打的引號要留著
+});
