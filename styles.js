@@ -44,8 +44,8 @@ mag:{name:"雜誌", note:"直排大標、滿版色塊、超大數字", css:Strin
 & .paper{background:none;box-shadow:none;transform:none;padding:0;animation:none}
 & .tape::before{display:none}
 & :is(h1,.hero,.year,.rank span,.ybar span){font-family:"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC",sans-serif;font-weight:900}
-& .top{grid-column:2;grid-row:1/3;max-height:100%}
-& .top h1{writing-mode:vertical-rl;font-size:2.9em;line-height:1.12;max-height:100%;text-wrap:wrap;animation:m-down .7s cubic-bezier(.7,0,.2,1) both}
+& .top{grid-column:2;grid-row:1/3;max-height:100%;writing-mode:vertical-rl}
+& .top h1{inline-size:fit-content;font-size:2.9em;line-height:1.12;max-height:100%;text-wrap:wrap;animation:m-down .7s cubic-bezier(.7,0,.2,1) both}
 & .page>:not(.top){grid-column:1}& .page>:only-child{grid-column:1/3;grid-row:1/3}
 & .mid.paper{padding:0!important}
 & .foot{border-top:14px solid var(--ink);padding-top:30px}
@@ -61,7 +61,7 @@ mag:{name:"雜誌", note:"直排大標、滿版色塊、超大數字", css:Strin
 & .list div{display:block;border-bottom:6px solid var(--ink)}& .list b{display:block;font-size:1.25em}
 & :is(#cover em,.again){border-radius:0;color:var(--bg)}& #cover{place-items:stretch;padding:150px 64px 90px}& #cover :is(button,form){text-align:left;width:100%}& #cover .paper{height:100%;display:flex;flex-direction:column;align-items:flex-start;padding:0;text-align:left}
 & #cover h1{font-size:170px;line-height:1.1}& #cover .year{font-size:400px;letter-spacing:-.07em;line-height:1;margin:auto 0 0 -14px}& #cover form h1{margin-bottom:auto}& #cover em{animation:none}
-@keyframes m-down{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+@keyframes m-down{from{clip-path:inset(-.3em -.3em 100%)}to{clip-path:inset(-.3em)}}
 @keyframes m-in{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0)}}@keyframes m-inb{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @keyframes m-out{to{opacity:0}}
 `},
