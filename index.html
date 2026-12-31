@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- 這一行只允許載入本站的程式，並禁止程式傳送資料。不要放寬 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="把 LINE 聊天紀錄做成可以翻頁的動畫回顧。聊天內容只留在你的裝置，不會上傳。">
 <meta property="og:title" content="我們的年度聊天回顧">
@@ -85,6 +85,7 @@ label{display:block;margin-top:12px}.check{display:flex;gap:12px;align-items:fle
 .form button:focus-visible{outline-offset:-6px}.stage .wait{position:absolute;margin:0}
 .check.showname{margin-top:16px;padding:14px;border:2px solid var(--main);border-radius:var(--r);background:color-mix(in srgb,var(--main) 7%,#fff);font-weight:700}.showname small{margin-top:2px;font-weight:400}.showname:has(:checked){background:color-mix(in srgb,var(--main) 15%,#fff)}
 .keep:empty{display:none}.keep .check{padding:12px 14px;border:1.5px solid var(--main);border-radius:var(--r);background:#fffdf8;color:var(--ink);font-weight:700}.keep small{font-weight:400}.keep p{margin:6px 0 0}.front .keep{margin:0 0 18px}.kept{padding:14px 16px 8px;border-radius:var(--r);background:#fffdf8;color:var(--ink)}.kept b,.kept small{display:block}.kept small{margin-bottom:12px}.front .kept .btn.text{color:var(--main)}.front .keep :focus-visible{outline-color:#f3c54b}.table .keep{max-width:620px;margin:0 0 20px}
+progress{display:block;width:100%;height:14px;margin:14px 0 6px;accent-color:var(--main)}.filming{position:fixed;left:0;top:0;width:360px;height:640px;border:0;opacity:0;pointer-events:none;z-index:-1}
 [hidden]{display:none!important}body{position:relative;min-height:100dvh;overflow-x:hidden}
 #wall{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .player iframe{width:100%;height:100%;border:0;max-width:calc((100dvh - 84px)*.75)}.player .stage{width:100%;height:100%}
@@ -117,6 +118,7 @@ label{display:block;margin-top:12px}.check{display:flex;gap:12px;align-items:fle
 <script src="styles.js"></script>
 <script src="wall.js"></script>
 <script src="keep.js"></script>
+<script src="film.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["playwright==1.66.1"]
 # ///
-"""用真正的瀏覽器走一次：試玩、檢查、下載、輸入密碼播放。只使用虛構範例。
+"""用真正的瀏覽器走一次：試玩、檢查、下載網頁與影片、輸入密碼播放。只使用虛構範例。
 
 第一次執行前，先安裝瀏覽器：uvx playwright==1.66.1 install chromium
 執行：uv run check.py [網址]。沒有網址時，檢查這個資料夾的 index.html。
@@ -69,8 +69,20 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     recap.wait_for_selector(".page")
     assert recap.inner_text("#said").startswith("第 1 頁")
 
+    # 影片：只留 3 頁，縮短時間。瀏覽器沒有編碼器時，不會出現按鈕
+    video = "沒有測試影片"
+    page.wait_for_timeout(1000)
+    if page.evaluate("canFilm"):
+        page.evaluate("live().slice(2, -1).forEach(p => D.removed.add(p.id)); refresh(); drawSave()")
+        page.click("#film")
+        with page.expect_download(timeout=90000) as download:
+            page.click("#makefilm")
+        film = Path(download.value.path()).read_bytes()
+        assert film[4:8] == b"ftyp" and b"avc1" in film[:4000] and len(film) > 200000, "影片檔不完整"
+        video = "影片做得出來"
+
     assert len(requests) == loaded, f"載入後又連線：{requests[loaded:]}"
     stored = page.evaluate("""() => [document.cookie, ...["localStorage", "sessionStorage"].map(k => window[k].length)].join()""")
     assert stored == ",0,0" and not errors, (stored, errors)
     browser.close()
-print(f"通過：{total} 頁都檢查過，下載的檔案有加密，載入後沒有連線")
+print(f"通過：{total} 頁都檢查過，下載的網頁有加密，{video}，載入後沒有連線")

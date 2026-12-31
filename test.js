@@ -49,8 +49,18 @@ test("成品資料不含真名與個資，統計正確", () => {
 test("網頁禁止連網，程式沒有連網或儲存的呼叫", () => {
   const AUTHOR = '<a href="https://github.com/saltchang/our-year-in-chat" target="_blank" rel="noopener noreferrer">';  // 唯一的對外連結，使用者點了才會打開
   assert.match(fs.readFileSync("index.html", "utf8"), /default-src 'none';[^"]*connect-src 'none'; form-action 'none'/);
-  for (const f of ["core.js", "app.js", "player.js", "styles.js", "wall.js", "keep.js", "index.html"]) assert.doesNotMatch(fs.readFileSync(f, "utf8").replace(AUTHOR, "").replace(f === "keep.js" ? /indexedDB/g : "", ""), /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|(?:src|href)="https?:/, f);
+  for (const f of ["core.js", "app.js", "player.js", "styles.js", "wall.js", "keep.js", "film.js", "index.html"]) assert.doesNotMatch(fs.readFileSync(f, "utf8").replace(AUTHOR, "").replace(f === "keep.js" ? /indexedDB/g : "", ""), /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|(?:src|href)="https?:/, f);
   assert.doesNotMatch(fs.readFileSync("app.js", "utf8"), /\.innerHTML/);
+});
+
+test("影片：MP4 的每個區塊都接得上，索引指到正確的位置", () => {
+  const {filmFile} = require("./film.js"), pic = n => new Uint8Array(1000).fill(n), sound = {aac:true, rate:48000, desc:new Uint8Array([17, 144]), chunks:[{b:new Uint8Array(50).fill(7), d:1024}, {b:new Uint8Array(60).fill(8), d:1024}]};
+  const file = Buffer.from(filmFile({W:720, H:1280, chunks:[{b:pic(1), t:0, key:true}, {b:pic(2), t:33333, key:false}], desc:new Uint8Array([1, 66, 0, 31]), total:133, sound}));
+  const boxes = []; for (let i = 0; i < file.length; i += file.readUInt32BE(i)) { assert.ok(file.readUInt32BE(i) >= 8); boxes.push(file.toString("latin1", i + 4, i + 8)); }
+  assert.deepEqual(boxes, ["ftyp", "moov", "mdat"]);
+  const starts = []; for (let i = file.indexOf("stco"); i > 0; i = file.indexOf("stco", i + 1)) starts.push(file.readUInt32BE(i + 12));
+  assert.deepEqual(starts.map(i => file[i]), [1, 7]);  // 影像與聲音的第一筆資料
+  const t = file.indexOf("stts"); assert.deepEqual([4, 8, 12, 16, 20].map(i => file.readUInt32BE(t + 4 + i)), [2, 1, 3000, 1, 8970]);  // 最後一格停到影片結束
 });
 
 test("每張卡都有不重複的來源，製作頁才能打開對應的編輯畫面", () => {

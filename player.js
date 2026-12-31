@@ -365,4 +365,5 @@ else { document.body.classList.add("shot"); if (shot) start(); document.getAnima
 function start() { document.getElementById("cover").remove(); document.body.classList.add("started"); music.start(); show(0); }
 document.getElementById("mute").addEventListener("click", e => { e.currentTarget.setAttribute("aria-pressed", document.body.classList.toggle("muted")); music.update(); });
 document.addEventListener("visibilitychange", () => music.update());
+globalThis.film?.({show, seek(t) { clock = t; draw(); }, pause() { paused = true; }, songs:SONGS, cards:CARDS, get dur() { return dur; }, get counters() { return counters; }});  // 只有製作影片時才有 film()，見 film.js
 }

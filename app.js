@@ -16,10 +16,11 @@ const b64 = buf => { let s = ""; for (const x of new Uint8Array(buf)) s += Strin
 const json = x => JSON.stringify(x).replace(/</g, "\\u003c");
 const BOOT = `(${boot})();`.replace(/\r\n?/g, "\n");  // 瀏覽器會把換行統一成 LF，雜湊要用同樣的內容
 const TITLE = "我們的年度回顧";
-let D = null, msgs = [], people = [], vocab = [], up = [], pages = [], hash = "", version = 0, view = "start", sheet = null, gone = null, full = "", timer = 0, stale = false;
+const FILM = [filmSound, filmFile, film].join("\n").replace(/\r\n?/g, "\n");  // 只放進製作影片的 iframe
+let D = null, msgs = [], people = [], vocab = [], up = [], pages = [], hash = "", filmHash = "", canFilm = "", version = 0, view = "start", sheet = null, gone = null, full = "", timer = 0, stale = false;
 const files = [];  // 每次下載的密碼都留著，空字串代表沒有密碼
 
-/* ---------- 水泥牆。安全規則不允許載入圖片，所以自己畫 ---------- */
+/* ---------- 水泥牆。安全規則不允許載入圖片檔，所以自己畫 ---------- */
 (async () => {
   const tile = await createImageBitmap(new Blob([Uint8Array.from(atob(WALL), c => c.charCodeAt(0))], {type:"image/webp"})), wall = $("wall"), ctx = wall.getContext("2d");
   new ResizeObserver(() => { const {clientWidth:w, offsetHeight:h} = document.body; if (wall.width === w && wall.height === h) return; wall.width = w; wall.height = h; ctx.fillStyle = ctx.createPattern(tile, "repeat"); ctx.fillRect(0, 0, w, h); }).observe(document.body);
@@ -28,11 +29,11 @@ const files = [];  // 每次下載的密碼都留著，空字串代表沒有密�
 /* 音樂檔很大，所以在背景載入，不擋住操作。要在下面的安全規則加上之前開始載入。載入失敗時，回顧仍可播放，只是沒有音樂 */
 const music = new Promise(ok => document.head.append(el("script", {src:"music.js", onload:() => ok(true), onerror:() => ok(false)})));
 
-/* 成品的程式固定不變，所以只允許這一段執行。這條規則加上後，本頁也不能再執行其他內嵌程式 */
+/* 成品和製作影片的程式固定不變，所以只允許這兩段執行。這條規則加上後，本頁也不能再執行其他內嵌程式 */
 (async () => {
   if (!globalThis.crypto?.subtle) { $("err").replaceChildren(note("這個瀏覽器太舊了", "請改用新版的 Chrome、Safari、Edge 或 Firefox 打開這個網頁。")); $("pick").hidden = true; return; }
-  hash = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(BOOT)));
-  document.head.append(el("meta", {httpEquiv:"Content-Security-Policy", content:`script-src 'sha256-${hash}'`}));
+  [hash, filmHash] = (await Promise.all([BOOT, FILM].map(x => crypto.subtle.digest("SHA-256", new TextEncoder().encode(x))))).map(b64);
+  document.head.append(el("meta", {httpEquiv:"Content-Security-Policy", content:`script-src 'sha256-${hash}' 'sha256-${filmHash}'`}));
   $("choose").disabled = $("demo").disabled = false;
   const m = parse(sample()), who = [...new Set(real(m).map(x => x.who))], c = buildCards({msgs:m, year:"2026", nick:Object.fromEntries(who.map((w, i) => [w, ["安安", "阿北", "晴晴"][i]])), secrets:nameTokens(who)});
   const shot = (style, card) => print({style, title:TITLE, year:"2026", cards:card ? [card] : [], shot:card ? 1 : 0});
@@ -48,8 +49,8 @@ function print(data) {
 }
 const bare = ({key, ...c}) => c;  // key 只有製作頁用得到
 const shotOf = (p, style = D.style) => ({style, title:recapTitle(), year:D.year, cards:p.card ? [bare(p.card)] : [], shot:p.card ? 1 : 0});
-function page(data, songs = []) {
-  return `<!doctype html><html lang="zh-Hant-TW" translate="no" spellcheck="false"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${TITLE}</title><style>${PLAYER_CSS}${STYLE_CSS}</style></head><body>${PLAYER_BODY}<script type="application/json" id="recap-data">${json(data)}</script><script type="application/json" id="songs">${json(songs)}</script><script>${BOOT}</script></body></html>`;
+function page(data, songs = [], making = false) {  // making：製作影片用的頁面，不會下載
+  return `<!doctype html><html lang="zh-Hant-TW" translate="no" spellcheck="false"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'${making ? ` 'sha256-${filmHash}'; img-src data:` : ""}; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${TITLE}</title><style>${PLAYER_CSS}${STYLE_CSS}</style></head><body>${PLAYER_BODY}<script type="application/json" id="recap-data">${json(data)}</script><script type="application/json" id="songs">${json(songs)}</script>${making ? `<script>${FILM}</script>` : ""}<script>${BOOT}</script></body></html>`;
 }
 const strings = v => typeof v === "string" ? [v.replace(/\*\*/g, "")] : typeof v === "number" ? [fmt(v)] : Array.isArray(v) ? [v.map(x => strings(x).join(" ")).join(typeof v[0] === "object" ? "\n" : " ")] : [];
 const describe = c => [c.title, ...(c.hero ? [c.hero] : []), ...c.lines.flatMap(strings), ...strings(c.rows || []), ...(c.msgs || []).map(([t, w, x]) => `${t} ${w}：${x}`), ...(c.hours ? ["每個小時的訊息數"] : []), ...(c.days ? ["每一天的訊息數"] : [])].filter(Boolean).join("\n");
@@ -297,7 +298,7 @@ function sortable(grid) {
 
 /* ---------- 視窗 ---------- */
 // make(box) 放進內容。hold 回傳錯誤文字時，按「完成」不會關掉
-function openSheet(title, make, {card, className = ""} = {}) {
+function openSheet(title, make, {card, className = "", ok = "完成"} = {}) {
   if (sheet) { const old = sheet; sheet = null; old.dlg.close(); old.dlg.remove(); }
   const body = el("div", {className:"body"}), foot = el("div", {className:"foot"}), msg = tell("", {role:"alert", hidden:true}), big = el("div", {className:"big"}), dlg = el("dialog", {className:`sheet ${card ? "has" : ""} ${className}`, ariaLabel:title});
   const s = sheet = {dlg, body, hold:null, extra:el("span")};
@@ -312,7 +313,7 @@ function openSheet(title, make, {card, className = ""} = {}) {
     };
     s.preview();
   }
-  dlg.append(...(card ? [big] : []), el("h2", {tabIndex:-1, textContent:title}), body, foot); foot.append(msg, s.extra, btn("完成", "", done));
+  dlg.append(...(card ? [big] : []), el("h2", {tabIndex:-1, textContent:title}), body, foot); foot.append(msg, s.extra, s.ok = btn(ok, "", done));
   make(body, s); document.body.append(dlg);
   on(dlg, "close", () => { if (sheet === s) closeSheet(); }); on(dlg, "cancel", e => { e.preventDefault(); done(); }); on(dlg, "click", e => { if (e.target === dlg) done(); });
   if (!history.state?.sheet) history.pushState({v:view, sheet:1}, "");
@@ -552,23 +553,59 @@ async function encrypt(data, password) {
   const key = await crypto.subtle.deriveKey({name:"PBKDF2", hash:"SHA-256", salt, iterations:iter}, base, {name:"AES-GCM", length:256}, false, ["encrypt"]);
   return {style:data.style, salt:b64(salt), iv:b64(iv), iter, data:b64(await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(JSON.stringify(data))))};
 }
+const leaks = data => [...new Set(audit(data.cards, secrets()).concat(audit(data.title, secrets(), "標題")))];
+function give(parts, type, name) {  // 防護腳本用「我們的年度聊天回顧-」認出成品
+  const url = URL.createObjectURL(new Blob(parts, {type}));
+  el("a", {href:url, download:`我們的年度聊天回顧-${name}`}).click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+/* 影片。只在電腦版的 Chromium 開放：iPhone 的瀏覽器會畫錯，手機的記憶體也不夠 */
+(async () => {
+  const u = navigator.userAgentData, sound = codec => AudioEncoder.isConfigSupported({codec, sampleRate:48000, numberOfChannels:2, bitrate:128000}).then(x => x.supported);
+  if (!u || u.mobile || u.platform === "Android" || !globalThis.VideoEncoder || !globalThis.AudioEncoder) return;
+  if (!(await VideoEncoder.isConfigSupported({codec:"avc1.42001f", width:720, height:1280, bitrate:3.5e6, framerate:30, avc:{format:"avc"}})).supported) return;
+  canFilm = await sound("mp4a.40.2") ? "aac" : await sound("opus") ? "opus" : "";
+  if (view === "save") drawSave();  // 第一次檢查編碼器要等一下，可能已經走到下載頁
+})().catch(() => {});
+function openFilm() {
+  if (!canFilm || !D.agreed || todo().length) return;
+  const data = recap(), bad = leaks(data);
+  if (bad.length) return drawSave({bad});
+  openSheet("下載影片", (box, s) => {
+    const bar = el("progress", {max:data.cards.length, value:0, ariaLabel:"製作進度"}), text = el("p"), wait = el("p", {textContent:"大約需要 1 分鐘，請讓這個分頁留在畫面上。"}), done = el("div", {role:"status"}), f = el("iframe", {className:"filming", title:"", inert:true, tabIndex:-1, sandbox:"allow-scripts"});
+    const end = (...x) => { off.abort(); f.remove(); s.hold = null; s.extra.replaceChildren(); s.ok.hidden = false; [wait, bar, text].forEach(e => e.remove()); done.replaceChildren(...x); s.ok.focus(); };
+    const off = new AbortController();
+    const make = async () => {
+      s.hold = () => "影片還沒做好。要停止，請按「取消製作」。"; const stop = btn("取消製作", "alt", () => { s.hold = null; closeSheet(); }); s.extra.replaceChildren(stop); stop.focus();
+      text.textContent = "正在準備…"; s.ok.hidden = true; box.replaceChildren(wait, bar, text, done);
+      addEventListener("message", ({source, data:m}) => {
+        if (!f.isConnected) return off.abort();
+        if (source !== f.contentWindow) return;
+        if (m.page) { bar.value = m.page; text.textContent = m.page < m.of ? `已完成 ${m.page + 1} 頁，一共 ${m.of + 1} 頁` : "正在加上音樂…"; }
+        else if (m.file) { give([m.file], "video/mp4", `${data.year}.mp4`); end("影片下載好了。影片沒有密碼，請只傳給信任的人。"); }
+        else end(note("影片做不出來", "請關掉其他分頁再試一次，或改用「下載網頁」。"), small(`錯誤代碼：${m.error}`));
+      }, {signal:off.signal});
+      const songs = await tunes(); f.srcdoc = page(data, songs, true); box.append(f);
+      if (!songs.length) box.append(note("這部影片沒有背景音樂", "音樂檔沒有載入。想要音樂時，請檢查網路後重新打開網頁再做一次。"));
+    };
+    box.append(note("影片沒有密碼", "任何拿到檔案的人都看得到內容，也可以再轉傳。需要密碼時，請改用「下載網頁」。"), canFilm === "opus" && small("這個瀏覽器做的影片，在部分手機上可能沒有聲音。要傳到手機時，建議用 Windows 或 Mac 製作。"), el("p", {className:"gap"}, btn("我知道了，開始製作", "", make, {id:"makefilm"})));
+  }, {ok:"關閉"});
+}
 async function save() {
   if (!D.agreed || todo().length) return;
-  const data = recap(), v = version, bad = [...new Set(audit(data.cards, secrets()).concat(audit(data.title, secrets(), "標題")))];
+  const data = recap(), v = version, bad = leaks(data);
   if (bad.length) return drawSave({bad});
   drawSave({busy:true});
   const password = D.plain ? "" : newPassword(), songs = await tunes(), html = page(password ? await encrypt(data, password) : data, songs);
   if (v !== version || view !== "save") return;  // 加密期間內容被改過，或已經離開
   files.push(password); D.saved = true; D.quiet = !songs.length;
-  const url = URL.createObjectURL(new Blob([html], {type:"text/html"}));
-  el("a", {href:url, download:`我們的年度聊天回顧-${data.year}-${files.length}.html`}).click();  // 防護腳本用這個檔名認出成品
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  give([html], "text/html", `${data.year}-${files.length}.html`);
   drawSave(); scrollTo(0, 0); $("save").querySelector("h1").focus({preventScroll:true});
 }
 function drawSave({busy = false, bad} = {}) {
   const root = $("save"), list = live(), left = todo().length, n = files.length, pw = files[n - 1], home = btn("回到全部的頁", "text", () => go("board")), acts = (...x) => el("p", {className:"acts"}, ...x);
   const plain = () => check("不加密碼", D.plain, v => { D.plain = v; drawSave(); $("plain").focus(); }, {id:"plain", disabled:busy}, small("任何拿到檔案的人都看得到內容，不建議。"));
   const old = files.map((x, i) => [i + 1, x]).slice(0, D.saved ? -1 : undefined).filter(x => x[1]).map(([i, x]) => el("span", {className:"oldpw", textContent:`第 ${i} 份的密碼：${x}`}));
+  const filmBtn = () => canFilm && btn("下載影片", "alt", openFilm, {disabled:busy || !D.agreed, id:"film"});
   const oldBox = old.length > 0 && el("p", {className:"oops"}, ...old);
   let body;
   if (bad) body = [h1("還不能下載"), note("內容可能含有個資", bad.join("；"), "。請修改或拿掉這幾頁，或到「標題與成員」檢查暱稱和要遮住的字，再回來下載。"), acts(home), oldBox];
@@ -577,9 +614,9 @@ function drawSave({busy = false, bad} = {}) {
     const code = el("div", {className:"pw", textContent:pw}), copy = btn("複製密碼", "", () => { const select = () => getSelection().selectAllChildren(code); navigator.clipboard ? navigator.clipboard.writeText(pw).then(() => { copy.textContent = "已複製密碼"; }, select) : select(); });
     body = [h1(n > 1 ? `第 ${n} 份下載好了` : "回顧下載好了"), ...(pw ? [el("p", {textContent:"請現在記下密碼，關掉網頁後就找不回來。"}), code, el("p", {}, copy), el("p", {textContent:"檔案和密碼請分開傳送。打開檔案、輸入密碼，就能播放。"})] : [el("p", {textContent:"這一份沒有密碼，打開就能播放。請只傳給信任的人，不要放到網路上。"})]), D.quiet && note("這一份沒有背景音樂", "音樂檔沒有載入。想要音樂時，請檢查網路後重新打開網頁再做一次。"),
       n - D.first > 1 ? el("p", {className:"oops"}, el("b", {textContent:"前面下載的檔案不會跟著改變"}), "請大家改用這一份。", ...old) : oldBox,
-      el("section", {className:"again"}, el("h2", {textContent:"要再下載一份嗎？"}), plain(), acts(btn(busy ? "正在製作檔案…" : D.plain ? "下載沒有密碼的檔案" : "下載有密碼的檔案", "alt", save, {disabled:busy, id:"again"}), home))];
-  } else body = [h1("下載你們的回顧"), el("p", {textContent:`一共 ${list.length} 頁，風格是「${STYLES[D.style].name}」。${D.plain ? "下載的檔案沒有密碼。" : "下載的檔案會加上密碼。"}`}),
-    check("聊天室裡的每個人都同意做這份回顧", D.agreed, v => { D.agreed = v; drawSave(); $("agreed").focus(); }, {id:"agreed", disabled:busy}), plain(), acts(btn(busy ? "正在製作檔案…" : "下載回顧", "", save, {disabled:busy || !D.agreed, id:"download"}), home), !D.agreed && el("p", {}, small("勾選「每個人都同意」後，就能下載。")), oldBox];
+      el("section", {className:"again"}, el("h2", {textContent:"要再下載一份嗎？"}), plain(), acts(btn(busy ? "正在製作檔案…" : D.plain ? "下載沒有密碼的網頁" : "下載有密碼的網頁", "alt", save, {disabled:busy, id:"again"}), filmBtn(), home))];
+  } else body = [h1("下載你們的回顧"), el("p", {textContent:`一共 ${list.length} 頁，風格是「${STYLES[D.style].name}」。`}), el("p", {}, el("b", {textContent:"網頁"}), D.plain ? "可以翻頁，沒有密碼。" : "可以翻頁，會加上密碼。", el("br"), el("b", {textContent:"影片"}), canFilm ? "從頭播到尾，沒有密碼。" : "只能用電腦版的 Chrome 或 Edge 下載。"),
+    check("聊天室裡的每個人都同意做這份回顧", D.agreed, v => { D.agreed = v; drawSave(); $("agreed").focus(); }, {id:"agreed", disabled:busy}), plain(), acts(btn(busy ? "正在製作檔案…" : "下載網頁", "", save, {disabled:busy || !D.agreed, id:"download"}), filmBtn(), home), !D.agreed && el("p", {}, small("勾選「每個人都同意」後，就能下載。")), oldBox];
   const key = JSON.stringify([list[0], list[3], list[7]].map(p => p && shotOf(p))), fan = root.firstChild?.key === key ? root.firstChild : Object.assign(el("div", {className:"fan"}, [list[3] || list[0], list[0], list[7] || list.at(-1)].map(p => el("div", {}, print(shotOf(p))))), {key});
   const box = el("div", {}, ...body); if (fan === root.firstChild) root.lastChild.replaceWith(box); else root.replaceChildren(fan, box);
 }
