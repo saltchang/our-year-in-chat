@@ -318,8 +318,8 @@ function editNames(box) {
   const years = [...new Set(real(msgs).map(m => m.day.slice(0, 4)))].reverse();
   box.append(field("回顧的標題", input(D.title, v => { D.title = v; touch(); }, {maxLength:16, placeholder:TITLE, id:"title"})),
     field("要回顧哪一年", Object.assign(pick(years.map(y => [y, `${y} 年`]), D.year, y => { D.year = y; D.scenes = []; D.trip = ["", "", D.trip[2]]; stale = true; touch(); }), {id:"year"})),
+    Object.assign(check("沒填暱稱的人，直接顯示 LINE 名稱", D.showNames, v => { D.showNames = v; stale = true; touch(); say(); }, {id:"showNames"}, small("勾選前，請先問過聊天室裡的每個人。")), {className:"check showname"}),
     el("h3", {textContent:"每個人在回顧裡叫什麼？"}), el("p", {}, small("請不要使用真實姓名。")), el("div", {id:"nicks"}, people.map((who, i) => el("label", {className:"line"}, el("span", {textContent:who}), rows[i]))), notes,
-    check("沒填暱稱的人，直接顯示 LINE 名稱", D.showNames, v => { D.showNames = v; stale = true; touch(); say(); }, {id:"showNames"}, small("勾選前，請先問過聊天室裡的每個人。")),
     field("還有哪些字要遮住？", on(el("textarea", {rows:2, id:"hide", value:D.hide}), "input", e => { D.hide = e.target.value; stale = true; touch(); }), "例如朋友的名字、公司、學校、常去的地方。用空格或逗號分開。"),
     el("p", {}, small("電話、地址、密碼、證件號碼等常見格式的個資會自動遮住。")));
   say();

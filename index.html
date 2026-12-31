@@ -83,6 +83,7 @@ label{display:block;margin-top:12px}.check{display:flex;gap:12px;align-items:fle
 .all .last{padding:20px;background:#fdfcf8;box-shadow:0 0 1px #0006,0 12px 18px -7px #0006}.all .last .acts{position:static;margin:12px 0 0;padding:0;background:none;box-shadow:none}.float{position:sticky;bottom:0;margin:14px -18px 0;padding:6px 18px calc(6px + env(safe-area-inset-bottom));background:#fdfcf8;box-shadow:0 -4px 14px #0003}.float .toast{margin:0}@media(max-width:480px){.row{grid-template-columns:76px minmax(0,1fr);gap:12px}}
 #start h1 span{display:inline-block}
 .form button:focus-visible{outline-offset:-6px}.stage .wait{position:absolute;margin:0}
+.check.showname{margin-top:16px;padding:14px;border:2px solid var(--main);border-radius:var(--r);background:color-mix(in srgb,var(--main) 7%,#fff);font-weight:700}.showname small{margin-top:2px;font-weight:400}.showname:has(:checked){background:color-mix(in srgb,var(--main) 15%,#fff)}
 [hidden]{display:none!important}body{position:relative;min-height:100dvh;overflow-x:hidden}
 #wall{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .player iframe{width:100%;height:100%;border:0;max-width:calc((100dvh - 84px)*.75)}.player .stage{width:100%;height:100%}
@@ -97,13 +98,13 @@ label{display:block;margin-top:12px}.check{display:flex;gap:12px;align-items:fle
 <div id="start" class="lab"><div class="bag"><div class="prints" id="photos" aria-hidden="true"></div><i class="ribbon"></i><main class="front">
   <h1 tabindex="-1"><span>把一年的 LINE&nbsp;聊天，</span><wbr><span>做成你們的回顧</span></h1>
   <p>放進聊天紀錄，馬上翻開一本做好的相簿，一共有 10 種風格。</p>
-  <p class="safe"><b>聊天紀錄只留在這台裝置</b>網頁不會傳送或儲存聊天內容。請不要把聊天紀錄或截圖貼給 ChatGPT、Claude 等 AI，也不要上傳到任何網站。</p>
+  <p class="safe"><b>聊天紀錄只留在這台裝置</b>本網頁不會儲存或將聊天內容傳送至外部伺服器或網站，也不會把聊天紀錄送給任何 AI 工具，你的聊天紀錄只會留在本裝置。</p>
   <noscript><p>請開啟瀏覽器的 JavaScript。</p></noscript>
   <div id="err" role="alert"></div>
   <p id="busy" class="busy" role="status" hidden>正在讀取聊天紀錄…</p>
   <div class="pick" id="pick"><button type="button" class="btn" id="choose" disabled>選擇聊天紀錄</button><button type="button" class="btn text" id="demo" disabled>先用虛構範例試玩</button><button type="button" class="btn text" id="resume" hidden>回到剛才的回顧</button></div>
   <input type="file" id="file" accept=".txt,text/plain" aria-label="LINE 匯出的 .txt 檔" hidden>
-  <details class="how" id="how"><summary>怎麼從 LINE 取得聊天紀錄？</summary><p>打開聊天室，從右上角選單進入「其他設定」，選「傳送聊天紀錄」，再把 .txt 檔存到這台裝置。</p></details>
+  <details class="how" id="how"><summary>怎麼從 LINE 取得聊天紀錄？</summary><p>打開 LINE 聊天室，從右上角選單進入「設定」，選「傳送聊天紀錄」，再把 .txt 檔存到這台裝置。</p></details>
   <p class="by">作者：Salt Chang，<a href="https://github.com/saltchang/our-year-in-chat" target="_blank" rel="noopener noreferrer">在 GitHub 查看</a>。採用 MIT 授權。</p>
 </main></div></div>
 <div id="board" hidden></div>
