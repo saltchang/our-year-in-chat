@@ -49,7 +49,7 @@ test("成品資料不含真名與個資，統計正確", () => {
 test("網頁禁止連網，程式沒有連網或儲存的呼叫", () => {
   const AUTHOR = '<a href="https://github.com/saltchang/our-year-in-chat" target="_blank" rel="noopener noreferrer">';  // 唯一的對外連結，使用者點了才會打開
   assert.match(fs.readFileSync("index.html", "utf8"), /default-src 'none';[^"]*connect-src 'none'; form-action 'none'/);
-  for (const f of ["core.js", "app.js", "player.js", "styles.js", "wall.js", "index.html"]) assert.doesNotMatch(fs.readFileSync(f, "utf8").replace(AUTHOR, ""), /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|(?:src|href)="https?:/, f);
+  for (const f of ["core.js", "app.js", "player.js", "styles.js", "wall.js", "keep.js", "index.html"]) assert.doesNotMatch(fs.readFileSync(f, "utf8").replace(AUTHOR, "").replace(f === "keep.js" ? /indexedDB/g : "", ""), /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie|(?:src|href)="https?:/, f);
   assert.doesNotMatch(fs.readFileSync("app.js", "utf8"), /\.innerHTML/);
 });
 

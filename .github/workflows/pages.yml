@@ -23,7 +23,7 @@ jobs:
           pipx run --spec "$(grep -m1 -oE 'playwright==[0-9.]+' check.py)" playwright install --with-deps --only-shell chromium
           pipx run check.py
       # 只放網頁需要的檔案
-      - run: mkdir _site && cp index.html core.js player.js styles.js wall.js app.js music.js LICENSE _site/
+      - run: mkdir _site && cp index.html core.js player.js styles.js wall.js keep.js app.js music.js LICENSE _site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
 
   deploy:

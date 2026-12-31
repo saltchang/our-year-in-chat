@@ -1,4 +1,4 @@
-// 操作介面。聊天內容只放在記憶體；顯示時一律用 textContent，不用 innerHTML。
+// 操作介面。聊天內容只放在記憶體，使用者勾選「記住進度」時才交給 keep.js 儲存；顯示時一律用 textContent，不用 innerHTML。
 // 四個畫面：start 選檔案、board 全部的頁、review 逐頁檢查、save 下載。使用者填的內容都放在 D
 "use strict";
 const $ = id => document.getElementById(id);
@@ -65,8 +65,8 @@ async function load(read, demo) {
     if (list.length < 20) { $("err").replaceChildren(note("看不懂這個檔案", "請選手機版 LINE 匯出的 .txt 檔。取得方法寫在下面。")); $("how").open = true; return; }
     msgs = next; people = [...new Set(list.map(m => m.who))];
     const year = list.at(-1).day.slice(0, 4);
-    D = {year, title:TITLE, names:Object.fromEntries(people.map((w, i) => [w, demo ? ["安安", "阿北", "晴晴"][i] : ""])), showNames:false, hide:"", share:"1", words:null, order:null, topics:[], extras:["first", "chars", "filler", "catch", "five", "kind", "laugh"], duel:["", ""], trip:["", "", ""], persona:{}, events:demo ? [{date:`${year}-05-01`, text:"第一次一起露營"}] : [], scenes:[], closing:"", style:Object.keys(STYLES)[0], removed:new Set(), ok:new Set(), agreed:false, plain:false, saved:false, first:files.length};
-    learn();
+    D = {year, title:TITLE, names:Object.fromEntries(people.map((w, i) => [w, demo ? ["安安", "阿北", "晴晴"][i] : ""])), showNames:false, hide:"", share:"1", words:null, order:null, topics:[], extras:["first", "chars", "filler", "catch", "five", "kind", "laugh"], duel:["", ""], trip:["", "", ""], persona:{}, events:demo ? [{date:`${year}-05-01`, text:"第一次一起露營"}] : [], scenes:[], closing:"", style:Object.keys(STYLES)[0], removed:new Set(), ok:new Set(), agreed:false, plain:false, saved:false, first:files.length, demo:!!demo};
+    chatId = crypto.randomUUID?.() || String(Math.random()); said = ""; learn();
     // 先放進一個最特別的詞和貼圖，使用者可以再改
     const top = up[0] || vocab[0], sticker = hintSpecial(yearMsgs()).find(x => x[0] === "貼圖");
     if (top) addTopic(`聊不完的「${top[0]}」`, top[0]);
@@ -80,6 +80,55 @@ on($("choose"), "click", () => $("file").click());
 on($("file"), "change", e => { const f = e.target.files[0]; if (f) load(async () => { const t = await f.text(); $("file").value = ""; return t; }); });
 on($("demo"), "click", () => load(async () => sample(), true));
 on($("resume"), "click", () => go("board"));
+
+/* ---------- 記住進度。不勾選就完全不存 ---------- */
+let keep = false, kept = 0, chatId = "", said = "", saving = 0, line = Promise.resolve();  // kept：上次存好的時間
+function store() { if (!keep || !D || D.demo) return; clearTimeout(saving); saving = setTimeout(storeNow, 400); }
+function storeNow() {
+  clearTimeout(saving); saving = 0;
+  line = line.then(async () => {
+    if (!keep || !D || D.demo) return;
+    const at = Date.now(), first = !kept;
+    await writeKept(() => ({id:chatId, chat:msgs, work:{at, D:{...D, agreed:false, plain:false, saved:false}}}));
+    kept = at; if (first) { said = ""; drawKeep(); }
+  }).catch(e => { console.error("存不了進度", e?.name); keep = false; said = "這個瀏覽器存不了進度。關掉網頁後內容會消失，請一次做完。"; drawKeep(); });
+}
+on(document, "visibilitychange", () => { if (document.hidden) storeNow(); });
+function remember() { keep = true; said = ""; storeNow(); drawKeep(); }
+function forget(text = "已清除本機紀錄。") {
+  keep = false; clearTimeout(saving); saving = 0; drawKeep();
+  return line = line.then(dropKept).then(() => { kept = 0; said = text; }, () => { said = "清除失敗。請到瀏覽器的設定，清除這個網站的資料。"; }).then(drawKeep);
+}
+async function comeBack() {
+  $("err").replaceChildren(); $("busy").hidden = false; $("pick").hidden = $("keep").hidden = true;
+  try {
+    await line; const [work, chat, id] = await readKept("work", "chat", "id");
+    msgs = chat; people = [...new Set(real(msgs).map(m => m.who))]; D = {...work.D, first:files.length}; chatId = id; uid = Math.max(0, ...D.topics.map(t => t.uid)); said = "";
+    gone = null; version++; $("board").replaceChildren(); learn(); build(); go("board");
+  } catch (e) { console.error("讀不到進度", e?.name); D = null; $("err").replaceChildren(note("接不回上次的進度", "請重新選擇聊天紀錄。")); }
+  finally { $("busy").hidden = true; $("pick").hidden = $("keep").hidden = false; }
+}
+const clearBtn = ask => { const b = btn("清除本機紀錄", "text", () => { if (ask && !b.sure) { b.sure = true; b.textContent = "確定清除？再按一次"; } else forget(); }); return b; };
+// 說明隨著勾選改變。首頁與全部的頁共用
+function drawKeep() {
+  $("safe").replaceChildren(el("b", {textContent:"聊天紀錄只留在這台裝置"}), keep ? "你選擇了記住進度，所以聊天紀錄會存在這個瀏覽器裡，隨時可以清除。本網頁不會將聊天內容傳送至外部伺服器或網站，也不會把聊天紀錄送給任何 AI 工具。" : "本網頁不會儲存或將聊天內容傳送至外部伺服器或網站，也不會把聊天紀錄送給任何 AI 工具，你的聊天紀錄只會留在本裝置。");
+  if ($("tip")) $("tip").textContent = `點一頁就能修改或拿掉，按住不放可以拖曳順序。${keep && !D.demo ? "進度會自動存在這個瀏覽器裡。" : "關掉網頁後內容會消失，請一次做完。"}`;
+  if (!canKeep) return;
+  const day = t => new Date(t).toLocaleDateString("zh-TW", {month:"long", day:"numeric"});
+  for (const root of document.querySelectorAll(".keep")) {
+    const focus = root.contains(document.activeElement), home = root.id === "keep", status = el("p", {role:"status", textContent:said});
+    if (home && kept && (!D || D.demo)) root.replaceChildren(el("div", {className:"kept"}, el("b", {textContent:"上次的進度還在"}), small(`${day(kept)}存在這個瀏覽器裡，${day(kept + KEEP_DAYS * 864e5)}後失效。選擇新的聊天紀錄，會取代這份進度。`), btn("接續上次的進度", "", comeBack), clearBtn(true)), status);
+    else if (!home && D?.demo) root.replaceChildren();
+    else root.replaceChildren(check(`在這台裝置記住進度 ${KEEP_DAYS / 7} 週`, keep, v => v ? remember() : forget(kept ? undefined : ""), {}, small(keep ? `聊天紀錄和進度會存在這個瀏覽器裡，最後一次使用後 ${KEEP_DAYS / 7} 週失效。使用這個瀏覽器的人都看得到，做完後請清除。` : "現在不會儲存，關掉網頁後內容就會消失。共用的裝置請不要勾選。")), ...(kept ? [clearBtn()] : []), status);
+    if (focus) root.querySelector("input,button")?.focus();
+  }
+}
+drawKeep();
+if (canKeep) readKept("work").then(([work]) => {
+  if (!work) return;
+  if (Date.now() - work.at > KEEP_DAYS * 864e5) return forget(`上次的進度超過 ${KEEP_DAYS / 7} 週，已經清除。`);
+  kept = work.at; keep = true; drawKeep();
+}).catch(() => {});
 
 /* ---------- 名字、遮字與常用詞 ---------- */
 const yearMsgs = () => inYear(real(msgs), D.year);
@@ -132,7 +181,7 @@ function touch() {
   clearTimeout(timer); timer = setTimeout(() => { build(); refresh(); }, 250);
 }
 const flush = () => { if (stale) learn(); else if (!timer) return; build(); refresh(); };
-function refresh() { if (view === "board") drawBoard(); if (view === "review") drawReview(); sheet?.preview?.(); refocus(); }
+function refresh() { if (view === "board") drawBoard(); if (view === "review") drawReview(); sheet?.preview?.(); refocus(); store(); }
 // 重畫後，剛才按的按鈕可能已經不在。把焦點放回畫面上，鍵盤使用者才不用從頭開始
 function refocus() { if (!sheet && document.activeElement === document.body) ($(view).querySelector(".toast .btn") || $(view).querySelector("h1"))?.focus({preventScroll:true}); }
 const drop = p => { D.removed.add(p.id); gone = p; full = ""; version++; D.agreed = D.plain = D.saved = false; refresh(); };
@@ -153,6 +202,7 @@ function show(v) {
   if (v === "board") drawBoard();
   if (v === "review") { seen = new Set(D.ok); at = 0; all = false; drawReview(); }
   if (v === "save") drawSave();
+  drawKeep(); store();
   scrollTo(0, 0); $(v).querySelector("h1")?.focus({preventScroll:true});
 }
 const go = v => { history.pushState({v}, ""); show(v); };
@@ -167,7 +217,7 @@ function drawBoard() {
   if (!root.firstChild) {
     tiles.clear();
     root.append(el("header", {className:"slip"}, el("div", {}, h1(""), el("div", {className:"form"}, on(el("button", {type:"button", id:"who"}), "click", () => openEditor("cover")), on(el("button", {type:"button", id:"look", className:"sty"}), "click", openStyles)))),
-      el("main", {className:"table"}, el("p", {textContent:"點一頁就能修改或拿掉，按住不放可以拖曳順序。關掉網頁後內容會消失，請一次做完。"}),
+      el("main", {className:"table"}, el("p", {id:"tip"}), el("div", {className:"keep"}),
         el("div", {className:"prints2", id:"grid"}, on(el("button", {type:"button", className:"tile addp"}, el("span", {className:"print", ariaHidden:"true", textContent:"＋"}), small("加一頁")), "click", openMenu)), el("p", {className:"sr", role:"status", id:"said"}), el("section", {className:"back", id:"gone"}), el("p", {}, btn("換一份聊天紀錄", "text", () => go("start")))),
       el("div", {className:"dock", id:"dock"}));
     sortable($("grid"));
@@ -478,7 +528,7 @@ function drawReview() {
   const yes = () => {
     if (performance.now() - drawReview.since < 400) return;  // 連點兩下時，不能把還沒看到的下一頁也算成看過
     if (timer || stale) return;  // 內容正在更新，等新的畫面出來再確認
-    D.ok.add(sign); gone = null; if (!rest.length) return go("save");
+    D.ok.add(sign); gone = null; store(); if (!rest.length) return go("save");
     at = at < list.length - 1 ? at + 1 : list.indexOf(rest[0]); drawReview(); scrollTo(0, 0); root.querySelector("h1").focus({preventScroll:true});
   };
   const shot = old?.key === key ? old : Object.assign(el("div", {className:"shot"}, print(shotOf(p))), {key});
