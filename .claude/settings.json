@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": ["Read(**/*.txt)", "Read(//**/*.txt)"]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/guard.sh\" prompt"}]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Read|Grep|Glob|Bash|Monitor|PowerShell|WebFetch|mcp__.*", "hooks": [{"type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/guard.sh\" tool"}]}
+    ]
+  }
+}

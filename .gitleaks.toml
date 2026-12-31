@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "只含 mp3 的 base64，掃描要好幾分鐘。內容格式由 test.js 檢查"
+paths = ['''^music\.js$''']

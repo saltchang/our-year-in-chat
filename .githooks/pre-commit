@@ -1,0 +1,17 @@
+#!/bin/sh
+# commit 前檢查：擋下聊天紀錄、回顧成品與密鑰
+LC_ALL=C; export LC_ALL
+tab=$(printf '\t')
+day='[0-9]{4}[/.][0-9]{1,2}[/.][0-9]{1,2} ?(（(...)?...）|\((...)?...\)|(星期|週)...)'
+time='^(<[a-z]+>|[^0-9]{0,8})[0-9]{1,2}:[0-9]{2}'
+g() { git -c core.quotePath=false grep --cached "$@"; }
+bad=$( {
+  git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -iE '\.(txt|csv|zip)$'
+  g -laE -e "^(...)?\[LINE\] |^[^0-9]{0,8}$day|$time$tab|id=\"recap-data\">\{"
+  g -caE -e "$time " | sed -nE 's/:([2-9]|[0-9]{2,})$//p'  # 兩行以上「時間 名稱 內容」
+} | sort -u)
+if [ -n "$bad" ]; then
+  printf '已停止 commit。下列檔案可能含有聊天紀錄或回顧成品：\n%s\n請執行 git rm --cached <檔案>，並把檔案移到這個資料夾外。\n' "$bad" >&2
+  exit 1
+fi
+if command -v gitleaks >/dev/null 2>&1; then gitleaks git --staged --redact --no-banner . || exit 1; fi

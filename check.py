@@ -1,0 +1,76 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["playwright==1.66.1"]
+# ///
+"""用真正的瀏覽器走一次：試玩、檢查、下載、輸入密碼播放。只使用虛構範例。
+
+第一次執行前，先安裝瀏覽器：uvx playwright==1.66.1 install chromium
+執行：uv run check.py [網址]。沒有網址時，檢查這個資料夾的 index.html。
+"""
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+url = sys.argv[1] if len(sys.argv) > 1 else (Path(__file__).parent / "index.html").as_uri()
+errors, requests = [], []
+
+with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
+    browser = p.chromium.launch()
+    context = browser.new_context(viewport={"width": 390, "height": 760}, is_mobile=True, has_touch=True, accept_downloads=True)
+    context.set_default_timeout(15000)
+    context.on("request", lambda r: requests.append(r.url) if r.url.startswith(("http", "ws")) else None)
+    context.on("page", lambda page: page.on("pageerror", lambda e: errors.append(str(e)[:200])))
+    page = context.new_page()
+    page.goto(url)
+    left = lambda: page.evaluate("todo().length")
+    scroll = lambda: page.evaluate("""async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 400) { scrollTo(0, y); await new Promise(ok => setTimeout(ok, 40)); } }""")
+
+    page.click("#demo:not([disabled])")
+    page.wait_for_selector("#grid .tile")
+    assert page.evaluate("music"), "音樂檔沒有載入"
+    loaded = len(requests)
+
+    # 一次看完全部：沒看到的頁、看過之後又改過的頁，都不能算檢查過
+    page.locator("#dock .btn").last.click()
+    total = left()
+    page.click("text=一次看完全部")
+    page.locator(".last .btn").click()
+    assert left() == total and "頁沒看到最後" in page.inner_text(".float")
+    scroll()
+    page.evaluate("D.events.push({date: `${D.year}-01-01`, text: '新加的一天'}); touch()")
+    page.wait_for_selector(".row >> text=新加的一天")
+    page.wait_for_timeout(200)
+    page.locator(".last .btn").click()
+    assert left() == total and page.evaluate("document.activeElement.textContent") == page.locator(".row", has_text="新加的一天").locator("h2").inner_text()
+    scroll()
+    page.locator(".last .btn").click()
+    assert left() == 0
+
+    # 下載的檔案要有密碼，而且用密碼才打得開
+    page.check("#agreed")
+    with page.expect_download() as download:
+        page.click("#download")
+    file = Path(tmp) / "recap.html"
+    download.value.save_as(file)
+    password = page.inner_text(".pw")
+    text = file.read_text(encoding="utf-8")
+    assert "新加的一天" not in text and password not in text, "成品沒有加密"
+    recap = context.new_page()
+    recap.goto(file.as_uri())
+    recap.fill("#pw", "wrong-password")
+    recap.click("#cover button")
+    recap.wait_for_function("document.querySelector('#msg').textContent")
+    assert not recap.locator("#go").count()
+    recap.fill("#pw", password)
+    recap.click("#cover button")
+    recap.click("#go")
+    recap.wait_for_selector(".page")
+    assert recap.inner_text("#said").startswith("第 1 頁")
+
+    assert len(requests) == loaded, f"載入後又連線：{requests[loaded:]}"
+    stored = page.evaluate("""() => [document.cookie, ...["localStorage", "sessionStorage"].map(k => window[k].length)].join()""")
+    assert stored == ",0,0" and not errors, (stored, errors)
+    browser.close()
+print(f"通過：{total} 頁都檢查過，下載的檔案有加密，載入後沒有連線")
