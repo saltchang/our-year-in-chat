@@ -69,6 +69,20 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     recap.wait_for_selector(".page")
     assert recap.inner_text("#said").startswith("第 1 頁")
 
+    # iPhone：改用系統的分享選單，檔案同樣要有加密，也不能再觸發下載
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, "userAgent", {value: "iPhone CriOS", configurable: true});
+        navigator.canShare = () => true;
+        navigator.share = async x => { window.shared = {active: navigator.userActivation.isActive, name: x.files[0].name, type: x.files[0].type, text: await x.files[0].text()}; };
+        window.oldGive = give; give = () => { throw Error("iPhone 不應該直接下載"); };
+    }""")
+    page.click("#again")
+    page.click("#share")
+    shared = page.evaluate("async () => { while (!window.shared) await new Promise(ok => setTimeout(ok, 50)); return shared; }")
+    assert shared["active"] and shared["name"].endswith("-2.html") and shared["type"] == "text/html"
+    assert "新加的一天" not in shared["text"] and page.inner_text(".pw") not in shared["text"] and "還沒存檔" in page.inner_text("#save")
+    page.evaluate("delete navigator.userAgent; give = oldGive; 0")
+
     # 影片：只留 3 頁，縮短時間。瀏覽器沒有編碼器時，不會出現按鈕
     video = "沒有測試影片"
     page.wait_for_timeout(1000)

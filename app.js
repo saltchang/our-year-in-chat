@@ -554,6 +554,8 @@ async function encrypt(data, password) {
   return {style:data.style, salt:b64(salt), iv:b64(iv), iter, data:b64(await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(JSON.stringify(data))))};
 }
 const leaks = data => [...new Set(audit(data.cards, secrets()).concat(audit(data.title, secrets(), "標題")))];
+let made = null;  // iPhone 上做好、等使用者按「儲存或傳送檔案」的網頁
+const iOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 function give(parts, type, name) {  // 防護腳本用「我們的年度聊天回顧-」認出成品
   const url = URL.createObjectURL(new Blob(parts, {type}));
   el("a", {href:url, download:`我們的年度聊天回顧-${name}`}).click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -598,7 +600,10 @@ async function save() {
   const password = D.plain ? "" : newPassword(), songs = await tunes(), html = page(password ? await encrypt(data, password) : data, songs);
   if (v !== version || view !== "save") return;  // 加密期間內容被改過，或已經離開
   files.push(password); D.saved = true; D.quiet = !songs.length;
-  give([html], "text/html", `${data.year}-${files.length}.html`);
+  const name = `${data.year}-${files.length}.html`, file = new File([html], `我們的年度聊天回顧-${name}`, {type:"text/html"});
+  // iPhone 的 Chrome 會直接打開 blob: 網頁，不會下載，所以改用系統的分享選單。製作要等，分享要由新的點擊觸發
+  made = iOS() && navigator.canShare?.({files:[file]}) ? file : null;
+  if (!made) give([html], "text/html", name);
   drawSave(); scrollTo(0, 0); $("save").querySelector("h1").focus({preventScroll:true});
 }
 function drawSave({busy = false, bad} = {}) {
@@ -611,8 +616,9 @@ function drawSave({busy = false, bad} = {}) {
   if (bad) body = [h1("還不能下載"), note("內容可能含有個資", bad.join("；"), "。請修改或拿掉這幾頁，或到「標題與成員」檢查暱稱和要遮住的字，再回來下載。"), acts(home), oldBox];
   else if (left) body = [h1(`還有 ${left} 頁沒檢查`), el("p", {textContent:"每一頁都看過，才能下載。"}), acts(btn("繼續檢查", "", () => go("review")), home), oldBox];
   else if (D.saved) {
-    const code = el("div", {className:"pw", textContent:pw}), copy = btn("複製密碼", "", () => { const select = () => getSelection().selectAllChildren(code); navigator.clipboard ? navigator.clipboard.writeText(pw).then(() => { copy.textContent = "已複製密碼"; }, select) : select(); });
-    body = [h1(n > 1 ? `第 ${n} 份下載好了` : "回顧下載好了"), ...(pw ? [el("p", {textContent:"請現在記下密碼，關掉網頁後就找不回來。"}), code, el("p", {}, copy), el("p", {textContent:"檔案和密碼請分開傳送。打開檔案、輸入密碼，就能播放。"})] : [el("p", {textContent:"這一份沒有密碼，打開就能播放。請只傳給信任的人，不要放到網路上。"})]), D.quiet && note("這一份沒有背景音樂", "音樂檔沒有載入。想要音樂時，請檢查網路後重新打開網頁再做一次。"),
+    const code = el("div", {className:"pw", textContent:pw}), copy = btn("複製密碼", made ? "alt" : "", () => { const select = () => getSelection().selectAllChildren(code); navigator.clipboard ? navigator.clipboard.writeText(pw).then(() => { copy.textContent = "已複製密碼"; }, select) : select(); });
+    const failed = tell("", {role:"alert"}), share = () => { failed.textContent = ""; navigator.share({files:[made]}).catch(e => { if (e.name !== "AbortError") failed.textContent = "沒有儲存成功。請再按一次，或改用 Safari 打開這個網頁。"; }); };
+    body = [h1(`${n > 1 ? `第 ${n} 份` : "回顧"}${made ? "做好了" : "下載好了"}`), ...(made ? [el("p", {textContent:"還沒存檔。按下後選「儲存到檔案」，或直接傳給對方。"}), acts(btn("儲存或傳送檔案", "", share, {id:"share"})), failed] : []), ...(pw ? [el("p", {textContent:"請現在記下密碼，關掉網頁後就找不回來。"}), code, el("p", {}, copy), el("p", {textContent:"檔案和密碼請分開傳送。打開檔案、輸入密碼，就能播放。"})] : [el("p", {textContent:"這一份沒有密碼，打開就能播放。請只傳給信任的人，不要放到網路上。"})]), D.quiet && note("這一份沒有背景音樂", "音樂檔沒有載入。想要音樂時，請檢查網路後重新打開網頁再做一次。"),
       n - D.first > 1 ? el("p", {className:"oops"}, el("b", {textContent:"前面下載的檔案不會跟著改變"}), "請大家改用這一份。", ...old) : oldBox,
       el("section", {className:"again"}, el("h2", {textContent:"要再下載一份嗎？"}), plain(), acts(btn(busy ? "正在製作檔案…" : D.plain ? "下載沒有密碼的網頁" : "下載有密碼的網頁", "alt", save, {disabled:busy, id:"again"}), filmBtn(), home))];
   } else body = [h1("下載你們的回顧"), el("p", {textContent:`一共 ${list.length} 頁，風格是「${STYLES[D.style].name}」。`}), el("p", {}, el("b", {textContent:"網頁"}), D.plain ? "可以翻頁，沒有密碼。" : "可以翻頁，會加上密碼。", el("br"), el("b", {textContent:"影片"}), canFilm ? "從頭播到尾，沒有密碼。" : "只能用電腦版的 Chrome 或 Edge 下載。"),
