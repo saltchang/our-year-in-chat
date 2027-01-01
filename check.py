@@ -88,6 +88,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     page.wait_for_timeout(1000)
     if page.evaluate("canFilm"):
         page.evaluate("live().slice(2, -1).forEach(p => D.removed.add(p.id)); refresh(); drawSave()")
+        assert page.inner_text("#film") == "下載影片 (Beta)"
+        for kind in ("aac", "opus"):
+            page.evaluate(f"canFilm = '{kind}'; openFilm()")
+            assert "false" not in page.inner_text("dialog"), "影片說明出現 false"
+            page.evaluate("closeSheet()")
+            page.wait_for_timeout(200)
         page.click("#film")
         with page.expect_download(timeout=90000) as download:
             page.click("#makefilm")

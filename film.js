@@ -5,7 +5,7 @@ async function film(P) {
   const tell = (x, move = []) => parent.postMessage(x, "*", move);  // 這個 iframe 只會放在製作頁裡
   try {
     const W = 720, H = 1280, k = W / 1080, fps = 30, slow = 10, batch = 10, $ = id => document.getElementById(id), stage = $("stage"), body = document.body;
-    const canvas = new OffscreenCanvas(W, H), out = canvas.getContext("2d", {alpha:false}), clean = new OffscreenCanvas(W, H), still = clean.getContext("2d", {alpha:false});
+    const canvas = new OffscreenCanvas(W, H), out = canvas.getContext("2d", {alpha:false}), clean = new OffscreenCanvas(1080, 1920), still = clean.getContext("2d", {alpha:false}); out.imageSmoothingQuality = "high";
 
     /* 編碼 */
     const chunks = []; let desc, fail, now = 0, n = 0;
@@ -21,7 +21,8 @@ async function film(P) {
       enc.encode(f, {keyFrame:n++ % 60 === 0}); f.close(); now += ms;
     };
 
-    /* 畫面。每一格都是凍結的頁面：動畫全部暫停，用負的延遲跳到那個時間點。多格上下排在同一張圖，比較省記憶體 */
+    /* 畫面。每一格都是凍結的頁面：動畫先算成那個時間點的數值。多格上下排在同一張圖，比較省記憶體。
+       先用原始大小畫，再縮小：iPhone 的瀏覽器在縮放時會切掉陰影 */
     const text = x => new XMLSerializer().serializeToString(x), esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const css = esc([...document.querySelector("style").sheet.cssRules].filter(r => !/data-style=/.test(r.selectorText || "") || r.selectorText.includes(`"${body.dataset.style}"`)).map(r => r.cssText).join("\n") + "*,*::before,*::after{animation-play-state:paused!important;transition:none!important}#cover em,#cover small{display:none!important}.again{visibility:hidden!important}");
     const defs = text(document.querySelector("body > svg")) + text($("decor"));
@@ -29,28 +30,35 @@ async function film(P) {
     const moving = () => {
       const m = new Map();
       for (const a of document.getAnimations()) {
-        const {target:t, pseudoElement:p} = a.effect; a.pause();
-        if (!a.animationName || !t.isConnected) continue;
-        const id = t.dataset.n ??= ++mark;
-        m.set(id + (p || ""), {id, p:p || "", old:!!t.closest(".out") && !t.matches(".out"), d:getComputedStyle(t, p).animationDelay.split(",").map(parseFloat)});  // 正在離開的那一頁，裡面的動畫都已經播完
+        const {target:e, pseudoElement:p} = a.effect; a.pause();
+        if (!a.animationName || !e.isConnected) continue;
+        const sel = `[data-n="${e.dataset.n ??= ++mark}"]${p || ""}`, x = m.get(sel) || {sel, e, p, old:!!e.closest(".out") && !e.matches(".out"), anims:[], props:new Set()};  // 正在離開的那一頁，裡面的動畫都已經播完
+        for (const f of a.effect.getKeyframes()) for (const k in f) if (!/^(offset|computedOffset|easing|composite)$/.test(k)) x.props.add(k.replace(/[A-Z]/g, c => "-" + c.toLowerCase()));
+        x.anims.push(a); m.set(sel, x);
       }
       return [...m.values()];
     };
+    const jump = (list, t) => { for (const x of list) for (const a of x.anims) a.currentTime = x.old ? 99000 : t; };
+    // 把動畫算成那個時間點的數值。iPhone 的瀏覽器在圖片裡不會照負的延遲跳到那個時間
+    const freeze = (list, t) => {
+      jump(list, t);
+      return list.map(({sel, e, p, props}) => { const c = getComputedStyle(e, p); return [sel, "animation:none!important;" + [...props].map(k => `${k}:${c.getPropertyValue(k)}!important`).join(";")]; });
+    };
     const picture = frames => {
-      const rules = frames.map(({list, t}, f) => list.map(x => `[data-f="${f}"][data-n="${x.id}"]${x.p},[data-f="${f}"] [data-n="${x.id}"]${x.p}{animation-delay:${x.d.map(d => (x.old ? -99 : d - t / 1000).toFixed(3) + "s").join()}!important}`).join("")).join("");
-      const cells = frames.map(({bg, html}, f) => `<foreignObject x="0" y="${f * H}" width="${W}" height="${H}"><body xmlns="http://www.w3.org/1999/xhtml" class="started" data-f="${f}" ${body.dataset.n ? `data-n="${body.dataset.n}"` : ""} data-p="${body.dataset.p || 1}" data-style="${body.dataset.style}" style="--s:${k};position:relative;inset:auto;width:${W}px;height:${H}px;overflow:hidden;${bg}">${defs}<main id="stage" style="--h:1920px">${html}</main></body></foreignObject>`).join("");
-      return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(Error("畫面轉不成圖片")); i.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H * frames.length}"><style>${css}${rules}</style>${cells}</svg>`); });
+      const rules = frames.map((x, f) => x.rules.map(([sel, v]) => `[data-f="${f}"]${sel},[data-f="${f}"] ${sel}{${v}}`).join("")).join("");
+      const cells = frames.map(({bg, html}, f) => `<foreignObject x="0" y="${f * 1920}" width="1080" height="1920"><body xmlns="http://www.w3.org/1999/xhtml" class="started" data-f="${f}" ${body.dataset.n ? `data-n="${body.dataset.n}"` : ""} data-p="${body.dataset.p || 1}" data-style="${body.dataset.style}" style="--s:1;position:relative;inset:auto;width:1080px;height:1920px;overflow:hidden;${bg}">${defs}<main id="stage" style="--h:1920px;left:0;top:0;transform:none;isolation:isolate">${html}</main></body></foreignObject>`).join("");
+      return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(Error("畫面轉不成圖片")); i.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${1920 * frames.length}"><style>${css}${esc(rules)}</style>${cells}</svg>`); });
     };
     const paint = async (frames, over) => {
       for (let a = 0; a < frames.length; a += batch) {
         const some = frames.slice(a, a + batch), img = await picture(some);
-        for (let f = 0; f < some.length; f++) { still.drawImage(img, 0, f * H, W, H, 0, 0, W, H); out.drawImage(clean, 0, 0); over?.(some[f].t); await push(1000 / fps); }
+        for (let f = 0; f < some.length; f++) { still.drawImage(img, 0, -f * 1920); out.drawImage(clean, 0, 0, W, H); over?.(some[f].t); await push(1000 / fps); }
       }
     };
 
     /* 封面播 1 秒，再停 1.5 秒 */
-    const intro = moving(), cover = text($("cover"));
-    await paint(Array.from({length:fps}, (_, f) => ({list:intro, t:f * 1000 / fps, bg:"", html:cover})));
+    const intro = moving(), cover = text($("cover"));  // 先編號再轉成文字
+    await paint(Array.from({length:fps}, (_, f) => ({rules:freeze(intro, f * 1000 / fps), t:0, bg:"", html:cover})));
     for (let f = 0; f < 1.5 * slow; f++) await push(1000 / slow);
     $("cover").remove(); body.classList.add("started"); body.style.transition = "none"; P.pause();
 
@@ -64,11 +72,12 @@ async function film(P) {
       const frames = []; let t = 0;
       for (; t < end; t += 1000 / fps) {
         P.seek(t); if (t > 700) stage.querySelector(".page.out")?.remove();
-        frames.push({list, t, bg:t < 500 ? `background-color:color-mix(in srgb,${bg} ${(t / 5).toFixed(0)}%,${last});` : "", html:[...stage.querySelectorAll(".page")].map(text).join("")});
+        frames.push({rules:freeze(list, t), t, bg:t < 500 ? `background-color:color-mix(in srgb,${bg} ${(t / 5).toFixed(0)}%,${last});` : "", html:[...stage.querySelectorAll(".page")].map(text).join("")});
       }
+      jump(list, 0);  // 回到開頭，換頁時才找得到這一頁的動畫
       await paint(frames, bars);
       // shortcut: 動畫播完後只更新進度條，所以不斷循環的裝飾動畫會停住；要讓它們繼續動時，這段也要逐格畫
-      for (; t < dur; t += 1000 / slow) { out.drawImage(clean, 0, 0); bars(t); await push(1000 / slow); }
+      for (; t < dur; t += 1000 / slow) { out.drawImage(clean, 0, 0, W, H); bars(t); await push(1000 / slow); }
       last = bg; tell({page:i + 1, of:P.cards.length});
     }
     await enc.flush(); if (fail) throw fail; enc.close();
@@ -112,7 +121,7 @@ async function filmSound(songs, pages, secs) {
     if (fail) throw fail;
   }
   await enc.flush(); if (fail) throw fail; enc.close();
-  return {aac, chunks, desc, rate};
+  return {aac, chunks, desc:desc || new Uint8Array([17, 144]), rate};  // 沒有給設定時，用 AAC-LC、48 kHz、雙聲道
 }
 // 最小的 MP4 封裝。索引放在前面，傳到手機可以邊載邊播
 function filmFile({W, H, chunks, desc, total, sound}) {
