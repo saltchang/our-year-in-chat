@@ -52,7 +52,11 @@ async function film(P) {
     const paint = async (frames, over) => {
       for (let a = 0; a < frames.length; a += batch) {
         const some = frames.slice(a, a + batch), img = await picture(some);
-        for (let f = 0; f < some.length; f++) { still.drawImage(img, 0, -f * 1920); out.drawImage(clean, 0, 0, W, H); over?.(some[f].t); await push(1000 / fps); }
+        for (let f = 0; f < some.length; f++) {
+          // Safari 直接畫時，圖裡的陰影會上下顛倒或被切掉，所以先轉成點陣圖。Chromium 不允許這樣做
+          if (/^Apple/.test(navigator.vendor)) { const b = await createImageBitmap(img, 0, f * 1920, 1080, 1920); still.drawImage(b, 0, 0); b.close(); } else still.drawImage(img, 0, -f * 1920);
+          out.drawImage(clean, 0, 0, W, H); over?.(some[f].t); await push(1000 / fps);
+        }
       }
     };
 
@@ -88,11 +92,10 @@ async function film(P) {
 // 音樂和播放器一樣依主題換段、淡入淡出。每次只算 20 秒，省記憶體
 async function filmSound(songs, pages, secs) {
   if (!songs.length) return null;
-  const rate = 48000, part = 20, chunks = [], base = {sampleRate:rate, numberOfChannels:2, bitrate:128000}; let desc, fail;
+  const rate = 48000, part = 20, chunks = [], base = {sampleRate:rate, numberOfChannels:2, bitrate:128000}; let fail;
   const aac = (await AudioEncoder.isConfigSupported({...base, codec:"mp4a.40.2"})).supported;  // Linux 的瀏覽器沒有 AAC
-  const enc = new AudioEncoder({error:e => { fail = e; }, output:(c, m) => {
-    const d = m?.decoderConfig?.description; if (d) desc = d.buffer ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice() : new Uint8Array(d);
-    const b = new Uint8Array(c.byteLength); c.copyTo(b); chunks.push({b, d:Math.round(c.duration * rate / 1e6)});
+  const enc = new AudioEncoder({error:e => { fail = e; }, output:c => {
+    const b = new Uint8Array(c.byteLength); c.copyTo(b); chunks.push({b, d:aac ? 1024 : Math.round(c.duration * rate / 1e6)});
   }});
   enc.configure({...base, codec:aac ? "mp4a.40.2" : "opus"});
   const turns = [], bufs = {};
@@ -121,7 +124,7 @@ async function filmSound(songs, pages, secs) {
     if (fail) throw fail;
   }
   await enc.flush(); if (fail) throw fail; enc.close();
-  return {aac, chunks, desc:desc || new Uint8Array([17, 144]), rate};  // 沒有給設定時，用 AAC-LC、48 kHz、雙聲道
+  return {aac, chunks, rate};
 }
 // 最小的 MP4 封裝。索引放在前面，傳到手機可以邊載邊播
 function filmFile({W, H, chunks, desc, total, sound}) {
@@ -142,7 +145,7 @@ function filmFile({W, H, chunks, desc, total, sound}) {
   const scale = 90000, end = Math.round(total * 90), at = chunks.map(c => Math.round(c.t * scale / 1e6)), durs = at.map((t, i) => (at[i + 1] ?? end) - t);
   const video = box("avc1", z(6), u16(1), z(16), u16(W, H), u32(0x480000, 0x480000, 0), u16(1), z(32), u16(24, 0xffff), box("avcC", desc)); let audio;
   if (sound) {
-    const head = [z(6), u16(1), z(8), u16(2, 16, 0, 0), u32(sound.rate * 65536)], d = sound.desc;
+    const head = [z(6), u16(1), z(8), u16(2, 16, 0, 0), u32(sound.rate * 65536)], d = new Uint8Array([17, 144]);  // AAC-LC、48 kHz、雙聲道。不用編碼器給的設定，因為 iOS 26 的格式不同，會變成沒有聲音
     audio = sound.aac ? box("mp4a", ...head, full("esds", 0, u8(3, 23 + d.length, 0, 0, 0, 4, 15 + d.length, 64, 21, 0, 0, 0), u32(128000, 128000), u8(5, d.length), d, u8(6, 1, 2))) : box("Opus", ...head, box("dOps", u8(0, 2), u16(312), u32(sound.rate), u16(0), u8(0)));
   }
   const pics = chunks.map(c => c.b), notes = sound ? sound.chunks.map(c => c.b) : [], size = a => a.reduce((n, x) => n + x.length, 0);

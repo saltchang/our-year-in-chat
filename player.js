@@ -9,7 +9,7 @@ body[data-p="4"]{--bg:#cddaea;--dot:#a0b5cf;--a:#30518f;--b:#f0b84c;--c:#e38f88;
 body[data-p="5"]{--bg:#28305a;--dot:#454f82;--a:#a86512;--b:#f3c55b;--c:#8d9bd6;--me:#e2e5f7;--on:#f4ecd8}
 body[data-p="6"]{--bg:#f6dcc0;--dot:#e0b88f;--a:#b8432f;--b:#eeb04a;--c:#d98a7c;--me:#fbe3d8}
 html,body{height:100%;overflow:hidden}body{position:fixed;inset:0}
-body{font-family:W,"Noto Serif CJK TC","Noto Serif TC","Songti TC","Apple Color Emoji","Noto Color Emoji",serif;font-weight:600;color:var(--ink);line-height:1.5;
+body{font-family:"Noto Serif CJK TC","Noto Serif TC","Songti TC","PingFang TC",serif;font-weight:600;color:var(--ink);line-height:1.5;
  background:var(--bg) radial-gradient(var(--dot) calc(2.5px*var(--s,1)),transparent calc(3px*var(--s,1))) center/calc(45px*var(--s,1)) calc(45px*var(--s,1));
  transition:background-color .5s;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #stage{position:absolute;left:50%;top:50%;width:1080px;height:var(--h,1920px);transform:translate(-50%,-50%) scale(var(--s,1))}

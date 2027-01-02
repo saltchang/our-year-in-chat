@@ -54,7 +54,7 @@ test("網頁禁止連網，程式沒有連網或儲存的呼叫", () => {
 });
 
 test("影片：MP4 的每個區塊都接得上，索引指到正確的位置", () => {
-  const {filmFile} = require("./film.js"), pic = n => new Uint8Array(1000).fill(n), sound = {aac:true, rate:48000, desc:new Uint8Array([17, 144]), chunks:[{b:new Uint8Array(50).fill(7), d:1024}, {b:new Uint8Array(60).fill(8), d:1024}]};
+  const {filmFile} = require("./film.js"), pic = n => new Uint8Array(1000).fill(n), sound = {aac:true, rate:48000, chunks:[{b:new Uint8Array(50).fill(7), d:1024}, {b:new Uint8Array(60).fill(8), d:1024}]};
   const file = Buffer.from(filmFile({W:720, H:1280, chunks:[{b:pic(1), t:0, key:true}, {b:pic(2), t:33333, key:false}], desc:new Uint8Array([1, 66, 0, 31]), total:133, sound}));
   const boxes = []; for (let i = 0; i < file.length; i += file.readUInt32BE(i)) { assert.ok(file.readUInt32BE(i) >= 8); boxes.push(file.toString("latin1", i + 4, i + 8)); }
   assert.deepEqual(boxes, ["ftyp", "moov", "mdat"]);
@@ -105,6 +105,7 @@ test("主題：則數、月份、第一次出現、推薦與遮蔽", () => {
 });
 test("每種風格都有自己的樣式，而且不載入外部檔案", () => {
   const {STYLES, STYLE_CSS} = require("./styles.js");
+  for (const f of ["player.js", "styles.js", "index.html"]) assert.doesNotMatch(fs.readFileSync(f, "utf8"), /font-family:[^;}]*Emoji/, f);  // iPhone 會用表情符號字型畫數字
   assert.deepEqual(Object.keys(STYLES), ["scrap", "game", "mag", "film", "star", "cozy", "rock", "myth", "tale", "gals"]);
   assert.equal(fs.readFileSync("music.js", "utf8").split("\n").filter(x => x.startsWith("//")).length, 1);
   const music = JSON.parse(fs.readFileSync("music.js", "utf8").replace(/^[^{]*/, "").replace(/;\s*$/, ""));

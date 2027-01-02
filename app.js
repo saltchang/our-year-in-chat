@@ -360,6 +360,7 @@ async function openPlayer() {
   const wait = setTimeout(() => f.after(el("p", {className:"wait", role:"status", textContent:"正在載入音樂…"})), 300), data = recap(), songs = await tunes(); clearTimeout(wait);
   dlg.querySelector(".wait")?.remove(); f.srcdoc = page(data, songs);
 }
+const mute = () => note("這一份沒有背景音樂", "音樂檔沒有載入。想要音樂時，請檢查網路後重新打開網頁再做一次。");
 const tunes = async () => await music ? MUSIC[D.style] : [];
 
 /* ---------- 各種內容的編輯畫面 ---------- */
@@ -580,7 +581,7 @@ function openFilm() {
   if (bad.length) return drawSave({bad});
   openSheet("下載影片 (Beta)", (box, s) => {
     const bar = el("progress", {max:data.cards.length, value:0, ariaLabel:"製作進度"}), text = el("p"), wait = el("p", {textContent:iOS() ? "需要幾分鐘。請停在這個畫面，不要切換 App 或鎖定螢幕。" : "大約需要 1 分鐘，請讓這個分頁留在畫面上。"}), done = el("div", {role:"status"}), f = el("iframe", {className:"filming", title:"", inert:true, tabIndex:-1, sandbox:"allow-scripts"});
-    let awake; const end = (...x) => { off.abort(); f.remove(); awake?.release(); s.hold = null; s.extra.replaceChildren(); s.ok.hidden = false; [wait, bar, text].forEach(e => e.remove()); done.replaceChildren(...x); s.ok.focus(); };
+    let awake, songs; const quiet = () => songs.length ? [] : [mute()], end = (...x) => { off.abort(); f.remove(); awake?.release(); s.hold = null; s.extra.replaceChildren(); s.ok.hidden = false; [wait, bar, text].forEach(e => e.remove()); done.replaceChildren(...x); s.ok.focus(); };
     const off = new AbortController();
     const make = async () => {
       s.hold = () => "影片還沒做好。要停止，請按「取消製作」。"; const stop = btn("取消製作", "alt", () => { s.hold = null; closeSheet(); }); s.extra.replaceChildren(stop); stop.focus();
@@ -591,14 +592,14 @@ function openFilm() {
         if (m.page) { bar.value = m.page; text.textContent = m.page < m.of ? `已完成 ${m.page + 1} 頁，一共 ${m.of + 1} 頁` : "正在加上音樂…"; }
         else if (m.file) {
           const name = `${data.year}.mp4`, file = shareable([m.file], "video/mp4", name);
-          if (file) return end(el("p", {textContent:"影片做好了，還沒存檔。按下後選「儲存影片」，或直接傳給對方。影片沒有密碼，請只傳給信任的人。"}), ...shareBtn(file, "儲存或傳送影片"));
-          give([m.file], "video/mp4", name); end("影片下載好了。影片沒有密碼，請只傳給信任的人。");
+          if (file) return end(el("p", {textContent:"影片做好了，還沒存檔。按下後選「儲存影片」，或直接傳給對方。影片沒有密碼，請只傳給信任的人。"}), ...shareBtn(file, "儲存或傳送影片"), ...quiet());
+          give([m.file], "video/mp4", name); end("影片下載好了。影片沒有密碼，請只傳給信任的人。", ...quiet());
         }
         else end(note("影片做不出來", "請關掉其他分頁再試一次，或改用「下載網頁」。"), small(`錯誤代碼：${m.error}`));
       }, {signal:off.signal});
       for (const t of tiles.values()) t.remove();  // 收起看不到的縮圖，省記憶體。回到全部的頁時會再畫
       navigator.wakeLock?.request("screen").then(x => { awake = x; if (off.signal.aborted) x.release(); }, () => {});  // 螢幕關掉就會停止製作
-      const songs = await tunes(); f.srcdoc = page(data, songs, true); box.append(f);
+      songs = await tunes(); f.srcdoc = page(data, songs, true); box.append(f);
       if (!songs.length) box.append(note("這部影片沒有背景音樂", "音樂檔沒有載入。想要音樂時，請檢查網路後重新打開網頁再做一次。"));
     };
     box.append(note("影片沒有密碼", "任何拿到檔案的人都看得到內容，也可以再轉傳。需要密碼時，請改用「下載網頁」。"), canFilm === "opus" ? small("這個瀏覽器做的影片，在部分手機上可能沒有聲音。要傳到手機時，建議用 Windows 或 Mac 製作。") : "", iOS() ? note("建議先下載網頁", "這個功能還在測試。製作失敗時，這個網頁可能會重新載入，還沒下載的回顧就會消失。") : "", el("p", {className:"gap"}, btn("我知道了，開始製作", "", make, {id:"makefilm"})));
@@ -629,7 +630,7 @@ function drawSave({busy = false, bad} = {}) {
   else if (left) body = [h1(`還有 ${left} 頁沒檢查`), el("p", {textContent:"每一頁都看過，才能下載。"}), acts(btn("繼續檢查", "", () => go("review")), home), oldBox];
   else if (D.saved) {
     const code = el("div", {className:"pw", textContent:pw}), copy = btn("複製密碼", made ? "alt" : "", () => { const select = () => getSelection().selectAllChildren(code); navigator.clipboard ? navigator.clipboard.writeText(pw).then(() => { copy.textContent = "已複製密碼"; }, select) : select(); });
-    body = [h1(`${n > 1 ? `第 ${n} 份` : "回顧"}${made ? "做好了" : "下載好了"}`), ...(made ? [el("p", {textContent:"還沒存檔。按下後選「儲存到檔案」，或直接傳給對方。"}), ...shareBtn(made, "儲存或傳送檔案")] : []), ...(pw ? [el("p", {textContent:"請現在記下密碼，關掉網頁後就找不回來。"}), code, el("p", {}, copy), el("p", {textContent:"檔案和密碼請分開傳送。打開檔案、輸入密碼，就能播放。"})] : [el("p", {textContent:"這一份沒有密碼，打開就能播放。請只傳給信任的人，不要放到網路上。"})]), D.quiet && note("這一份沒有背景音樂", "音樂檔沒有載入。想要音樂時，請檢查網路後重新打開網頁再做一次。"),
+    body = [h1(`${n > 1 ? `第 ${n} 份` : "回顧"}${made ? "做好了" : "下載好了"}`), ...(made ? [el("p", {textContent:"還沒存檔。按下後選「儲存到檔案」，或直接傳給對方。"}), ...shareBtn(made, "儲存或傳送檔案")] : []), ...(pw ? [el("p", {textContent:"請現在記下密碼，關掉網頁後就找不回來。"}), code, el("p", {}, copy), el("p", {textContent:"檔案和密碼請分開傳送。打開檔案、輸入密碼，就能播放。"})] : [el("p", {textContent:"這一份沒有密碼，打開就能播放。請只傳給信任的人，不要放到網路上。"})]), D.quiet && mute(),
       n - D.first > 1 ? el("p", {className:"oops"}, el("b", {textContent:"前面下載的檔案不會跟著改變"}), "請大家改用這一份。", ...old) : oldBox,
       el("section", {className:"again"}, el("h2", {textContent:"要再下載一份嗎？"}), plain(), acts(btn(busy ? "正在製作檔案…" : D.plain ? "下載沒有密碼的網頁" : "下載有密碼的網頁", "alt", save, {disabled:busy, id:"again"}), filmBtn(), home))];
   } else body = [h1("下載你們的回顧"), el("p", {textContent:`一共 ${list.length} 頁，風格是「${STYLES[D.style].name}」。`}), el("p", {}, el("b", {textContent:"網頁"}), D.plain ? "可以翻頁，沒有密碼。" : "可以翻頁，會加上密碼。", el("br"), el("b", {textContent:"影片"}), canFilm ? "從頭播到尾，沒有密碼。" : "這個瀏覽器不能製作。請用電腦版的 Chrome 或 Edge，或更新到 iOS 26 以上。"),
